@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="ro">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32-C6 BLE 3-Axis Dashboard</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+
+        :root {
+            --bg-color: #0b0f19;
+            --card-bg: rgba(17, 25, 40, 0.65);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-primary: #f3f4f6;
+            --text-secondary: #9ca3af;
+            --color-temp: #ff5e3a;
+            --color-x: #ff5353;
+            --color-y: #3bf876;
+            --color-z: #00f2fe;
+            --color-success: #10b981;
+            --color-danger: #ef4444;
+            --color-pending: #f59e0b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            background-image:
+                radial-gradient(circle at 10% 20%, rgba(0, 242, 254, 0.05) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(255, 94, 58, 0.05) 0%, transparent 40%);
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.5rem 2rem;
+            border-bottom: 1px solid var(--border-color);
+            background-color: rgba(11, 15, 25, 0.8);
+            backdrop-filter: blur(12px);
+            z-index: 10;
+        }
+
+        .logo-area {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .logo-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--color-z), var(--color-temp));
+            box-shadow: 0 0 10px rgba(0, 242, 254, 0.5);
+        }
+
+        h1 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            letter-spacing: -0.025em;
+            background: linear-gradient(to right, #ffffff, #9ca3af);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .action-area {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            border-radius: 9999px;
+            background-color: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border-color);
+            font-size: 0.875rem;
+            font-weight: 600;
+        }
+
+        .connect-btn {
+            cursor: pointer;
+            background: linear-gradient(135deg, var(--color-z), var(--color-temp));
+            border: none;
+            color: #0b0f19;
+            font-weight: 700;
+            transition: opacity 0.2s ease, transform 0.1s ease;
+        }
+
+        .connect-btn:hover {
+            opacity: 0.9;
+        }
+
+        .connect-btn:active {
+            transform: scale(0.98);
+        }
+
+        .status-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: var(--color-danger);
+            box-shadow: 0 0 8px var(--color-danger);
+            transition: all 0.3s ease;
+        }
+
+        .status-connected .status-indicator {
+            background-color: var(--color-success);
+            box-shadow: 0 0 8px var(--color-success);
+        }
+
+        .status-searching .status-indicator {
+            background-color: var(--color-pending);
+            box-shadow: 0 0 8px var(--color-pending);
+        }
+
+        main {
+            flex: 1;
+            padding: 2rem;
+            max-width: 1200px;
+            width: 100%;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1.5rem;
+        }
+
+        @media (min-width: 768px) {
+            main {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .graph-card {
+                grid-column: span 2;
+            }
+
+            .console-card {
+                grid-column: span 2;
+            }
+        }
+
+        @media (min-width: 1024px) {
+            main {
+                grid-template-columns: repeat(3, 1fr);
+            }
+
+            .graph-card {
+                grid-column: span 3;
+            }
+
+            .console-card {
+                grid-column: span 3;
+            }
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1.5rem;
+            backdrop-filter: blur(16px);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
+            transition: border-color 0.2s ease;
+        }
+
+        .card:hover {
+            border-color: rgba(255, 255, 255, 0.12);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .card-title {
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .card-icon {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background-color: rgba(255, 255, 255, 0.03);
+        }
+
+        .value-display {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .temp-display {
+            color: var(--color-temp);
+        }
+
+        .axes-values {
+            display: flex;
+            gap: 0.75rem;
+            font-size: 1.25rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            white-space: nowrap;
+        }
+
+        .axis-x {
+            color: var(--color-x);
+        }
+
+        .axis-y {
+            color: var(--color-y);
+        }
+
+        .axis-z {
+            color: var(--color-z);
+        }
+
+        .card-subtitle {
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+        }
+
+        .graph-card {
+            display: flex;
+            flex-direction: column;
+            height: 350px;
+        }
+
+        .graph-container {
+            flex: 1;
+            position: relative;
+            width: 100%;
+            margin-top: 0.75rem;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.15);
+            border-radius: 8px;
+        }
+
+        .console-card {
+            grid-column: span 2;
+            font-family: monospace;
+            font-size: 0.875rem;
+            max-height: 130px;
+            overflow-y: auto;
+            background-color: rgba(5, 8, 15, 0.8);
+            border: 1px solid var(--border-color);
+        }
+
+        .console-line {
+            padding: 0.25rem 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.02);
+            color: var(--text-secondary);
+        }
+
+        .console-line.info {
+            color: #60a5fa;
+        }
+
+        .console-line.success {
+            color: var(--color-success);
+        }
+
+        .console-line.error {
+            color: var(--color-danger);
+        }
+
+        .pulse {
+            animation: pulse-animation 1.5s infinite;
+        }
+
+        @keyframes pulse-animation {
+            0% {
+                box-shadow: 0 0 0 0 rgba(0, 242, 254, 0.4);
+            }
+
+            70% {
+                box-shadow: 0 0 0 10px rgba(0, 242, 254, 0);
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(0, 242, 254, 0);
+            }
+        }
+
+        .disconnect-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: rgba(11, 15, 25, 0.7);
+            backdrop-filter: blur(5px);
+            border-radius: 8px;
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+            font-weight: 500;
+            gap: 0.75rem;
+            opacity: 1;
+            transition: opacity 0.3s ease, pointer-events 0.3s ease;
+            pointer-events: auto;
+            border: 1px dashed rgba(255, 255, 255, 0.05);
+            z-index: 10;
+        }
+
+        .disconnect-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .disconnect-overlay svg {
+            color: var(--color-temp);
+            opacity: 0.85;
+            filter: drop-shadow(0 0 6px rgba(255, 94, 58, 0.3));
+        }
+
+        .axis-toggles {
+            display: flex;
+            gap: 1rem;
+            font-size: 0.75rem;
+        }
+
+        .axis-toggle {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            cursor: pointer;
+            user-select: none;
+            color: var(--text-secondary);
+            font-weight: 500;
+            transition: color 0.2s ease;
+        }
+
+        .axis-toggle:hover {
+            color: var(--text-primary);
+        }
+
+        .axis-toggle input {
+            display: none;
+        }
+
+        .custom-checkbox {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            border: 2px solid var(--color);
+            background-color: transparent;
+            transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+            display: inline-block;
+        }
+
+        .axis-toggle input:checked+.custom-checkbox {
+            background-color: var(--color);
+            transform: scale(1.1);
+            box-shadow: 0 0 6px var(--color);
+        }
+
+        .step-detect-pulse {
+            animation: step-pulse 0.25s ease-out;
+            border-color: var(--color-success) !important;
+            box-shadow: 0 0 15px rgba(59, 248, 118, 0.15) !important;
+        }
+
+        @keyframes step-pulse {
+            0% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.02);
+            }
+
+            100% {
+                transform: scale(1);
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <div class="logo-area">
+            <div class="logo-dot"></div>
+            <h1>ESP32-C6 High-Rate BLE (40 Hz)</h1>
+        </div>
+        <div class="action-area">
+            <button id="resetBtn" class="status-badge"
+                style="cursor: pointer; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-color); color: var(--text-primary); font-weight: 600; transition: background 0.2s;">Resetare
+                Grafic</button>
+            <button id="connectBtn" class="status-badge connect-btn">Conectare BLE</button>
+            <div id="statusBadge" class="status-badge status-disconnected">
+                <span class="status-indicator"></span>
+                <span id="statusText">Deconectat</span>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <!-- Card Senzor Accelerometru 3 Axe -->
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">Accelerometru (3 Axe)</span>
+                <div class="card-icon" id="motionIcon" style="color: var(--color-z)">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path
+                            d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9m9 9H3m9 9a9 9 0 0 1-9-9m9-9c1.657 0 3 3.582 3 8s-1.343 8-3 8m0-16c-1.657 0-3 3.582-3 8s1.343 8 3 8m-9-8a9 9 0 0 1 9-9" />
+                    </svg>
+                </div>
+            </div>
+            <div class="axes-values">
+                <div>X: <span id="xValue" class="axis-x">-.--</span> <span style="font-size: 0.875rem">g</span></div>
+                <div>Y: <span id="yValue" class="axis-y">-.--</span> <span style="font-size: 0.875rem">g</span></div>
+                <div>Z: <span id="zValue" class="axis-z">-.--</span> <span style="font-size: 0.875rem">g</span></div>
+            </div>
+            <div class="card-subtitle" id="motionStatus">Stare: Deconectat</div>
+        </div>
+
+        <!-- Card Temperatura -->
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">Temperatură</span>
+                <div class="card-icon" style="color: var(--color-temp)">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z" />
+                    </svg>
+                </div>
+            </div>
+            <div class="value-display temp-display"><span id="tempValue">--.-</span> <span
+                    style="font-size: 1.5rem">°C</span></div>
+            <div class="card-subtitle" id="tempRange">Interval estimat: 15°C - 40°C</div>
+        </div>
+
+        <!-- Card Numărător Pași -->
+        <div class="card" id="stepCard">
+            <div class="card-header">
+                <span class="card-title">Numărător Pași</span>
+                <div class="card-icon" style="color: var(--color-y)">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M3 22h18M6 18l2-8h4l1 3 3-1 2 5v2H6z" />
+                    </svg>
+                </div>
+            </div>
+            <div class="value-display" style="color: #3bf876;"><span id="stepValue">0</span> <span
+                    style="font-size: 1.5rem">pași</span></div>
+            <div class="card-subtitle" id="stepCadence">Cadenţă: -- pași/min</div>
+        </div>
+
+        <!-- Grafic Accelerometru -->
+        <div class="card graph-card">
+            <div class="card-header">
+                <span class="card-title">Grafic Live Accelerometru (40 Hz Stream)</span>
+                <div class="axis-toggles">
+                    <label class="axis-toggle">
+                        <input type="checkbox" id="toggleX" checked>
+                        <span class="custom-checkbox" style="--color: var(--color-x)"></span>
+                        Axa X
+                    </label>
+                    <label class="axis-toggle">
+                        <input type="checkbox" id="toggleY" checked>
+                        <span class="custom-checkbox" style="--color: var(--color-y)"></span>
+                        Axa Y
+                    </label>
+                    <label class="axis-toggle">
+                        <input type="checkbox" id="toggleZ" checked>
+                        <span class="custom-checkbox" style="--color: var(--color-z)"></span>
+                        Axa Z
+                    </label>
+                </div>
+            </div>
+            <div class="graph-container">
+                <canvas id="motionCanvas"></canvas>
+                <div class="disconnect-overlay">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path
+                            d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                        <line x1="12" y1="9" x2="12" y2="13" />
+                        <line x1="12" y1="17" x2="12.01" y2="17" />
+                    </svg>
+                    <span>Microcontrollerul nu este conectat</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Grafic Temperatura -->
+        <div class="card graph-card">
+            <div class="card-header">
+                <span class="card-title">Grafic Live Temperatură</span>
+                <span style="color: var(--color-temp); font-size: 0.75rem;">● Temp (°C)</span>
+            </div>
+            <div class="graph-container">
+                <canvas id="tempCanvas"></canvas>
+                <div class="disconnect-overlay">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path
+                            d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                        <line x1="12" y1="9" x2="12" y2="13" />
+                        <line x1="12" y1="17" x2="12.01" y2="17" />
+                    </svg>
+                    <span>Microcontrollerul nu este conectat</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Consola Evenimente -->
+        <div class="card console-card" id="console">
+            <div class="console-line info">Consolă iniţializată. Se aşteaptă conexiunea BLE la frecvenţa de 40 Hz...
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // UUID-uri BLE (Standard)
+        const BLE_SERVICE_UUID = '0000ffe0-0000-1000-8000-00805f9b34fb';
+        const BLE_CHARACTERISTIC_UUID = '0000ffe1-0000-1000-8000-00805f9b34fb';
+
+        let bleDevice = null;
+        let gattServer = null;
+        let dataCharacteristic = null;
+
+        // Date grafic (Frecventa fiind 40Hz, marim numarul de puncte pentru a acoperi ~4 secunde de date)
+        const maxPoints = 160;
+        const tempData = [];
+        const motionXData = [];
+        const motionYData = [];
+        const motionZData = [];
+        const timestamps = [];
+        let connectionStartTime = null;
+
+        // Config pedometru
+        let stepCount = 0;
+        let lastStepTime = 0;
+        let isAboveThreshold = false;
+        let smoothedMag = 1.0;
+        const alpha = 0.15;
+        const thresholdHigh = 1.18; // prag detectat pas (peste 1.0g static)
+        const thresholdLow = 1.05;  // prag resetare trigger
+        const minStepIntervalMs = 350; // timp minim intre pasi (protectie zgomot)
+        const stepTimestamps = [];
+
+        // Elementele DOM
+        const tempValueEl = document.getElementById('tempValue');
+        const xValueEl = document.getElementById('xValue');
+        const yValueEl = document.getElementById('yValue');
+        const zValueEl = document.getElementById('zValue');
+        const motionStatusEl = document.getElementById('motionStatus');
+        const motionIconEl = document.getElementById('motionIcon');
+        const statusBadge = document.getElementById('statusBadge');
+        const statusText = document.getElementById('statusText');
+        const connectBtn = document.getElementById('connectBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const consoleEl = document.getElementById('console');
+        const disconnectOverlays = document.querySelectorAll('.disconnect-overlay');
+
+        // Canvas elemente
+        const tempCanvas = document.getElementById('tempCanvas');
+        const tempCtx = tempCanvas.getContext('2d');
+
+        const motionCanvas = document.getElementById('motionCanvas');
+        const motionCtx = motionCanvas.getContext('2d');
+
+        // Monitorizare frecventa
+        let packetCount = 0;
+        let lastFpsTime = Date.now();
+
+        function logToConsole(message, type = 'info') {
+            const line = document.createElement('div');
+            line.className = `console-line ${type}`;
+            const time = new Date().toLocaleTimeString();
+            line.innerText = `[${time}] ${message}`;
+            consoleEl.appendChild(line);
+            consoleEl.scrollTop = consoleEl.scrollHeight;
+            if (consoleEl.children.length > 30) {
+                consoleEl.removeChild(consoleEl.firstChild);
+            }
+        }
+
+        // Ajustare dimensiune Canvas-uri
+        function resizeCanvases() {
+            tempCanvas.width = tempCanvas.parentElement.clientWidth;
+            tempCanvas.height = tempCanvas.parentElement.clientHeight;
+
+            motionCanvas.width = motionCanvas.parentElement.clientWidth;
+            motionCanvas.height = motionCanvas.parentElement.clientHeight;
+
+            drawCharts();
+        }
+        window.addEventListener('resize', resizeCanvases);
+        setTimeout(resizeCanvases, 100);
+
+        // Evenimente pentru checkbox-urile de axe
+        document.getElementById('toggleX').addEventListener('change', drawCharts);
+        document.getElementById('toggleY').addEventListener('change', drawCharts);
+        document.getElementById('toggleZ').addEventListener('change', drawCharts);
+
+        // Click buton Conectare
+        connectBtn.addEventListener('click', async () => {
+            if (gattServer && gattServer.connected) {
+                logToConsole("Se deconectează manual...", "info");
+                gattServer.disconnect();
+            } else {
+                await connectBLE();
+            }
+        });
+
+        // Click buton Resetare
+        resetBtn.addEventListener('click', () => {
+            tempData.length = 0;
+            motionXData.length = 0;
+            motionYData.length = 0;
+            motionZData.length = 0;
+            timestamps.length = 0;
+
+            stepCount = 0;
+            stepTimestamps.length = 0;
+            document.getElementById('stepValue').innerText = "0";
+            document.getElementById('stepCadence').innerText = "Cadenţă: 0 pași/min";
+
+            if (gattServer && gattServer.connected) {
+                connectionStartTime = Date.now();
+            } else {
+                connectionStartTime = null;
+            }
+            drawCharts();
+            logToConsole("Graficele au fost resetate manual.", "info");
+        });
+
+        async function connectBLE() {
+            try {
+                logToConsole("Se caută dispozitivul BLE cu numele 'ESP32-C6-BLE'...", "info");
+                statusBadge.className = "status-badge status-searching";
+                statusText.innerText = "Căutare...";
+
+                bleDevice = await navigator.bluetooth.requestDevice({
+                    filters: [{ name: 'ESP32-C6-BLE' }],
+                    optionalServices: [BLE_SERVICE_UUID]
+                });
+
+                logToConsole(`Dispozitiv găsit: ${bleDevice.name}. Se conectează la GATT...`, "info");
+                bleDevice.addEventListener('gattserverdisconnected', onDisconnected);
+
+                gattServer = await bleDevice.gatt.connect();
+                logToConsole("Conectat la serverul GATT! Se caută serviciul...", "info");
+
+                const service = await gattServer.getPrimaryService(BLE_SERVICE_UUID);
+                logToConsole("Serviciul găsit. Se caută caracteristica...", "info");
+
+                dataCharacteristic = await service.getCharacteristic(BLE_CHARACTERISTIC_UUID);
+                logToConsole("Caracteristica găsită. Se abonează la notificări...", "info");
+
+                await dataCharacteristic.startNotifications();
+                dataCharacteristic.addEventListener('characteristicvaluechanged', handleNotifications);
+
+                connectionStartTime = Date.now();
+                disconnectOverlays.forEach(el => el.classList.add('hidden'));
+                logToConsole("Abonat cu succes! Streaming activ la 40 Hz.", "success");
+                statusBadge.className = "status-badge status-connected";
+                statusText.innerText = "Conectat BLE";
+                connectBtn.innerText = "Deconectare";
+                connectBtn.style.background = "var(--color-danger)";
+                connectBtn.style.color = "#ffffff";
+
+            } catch (error) {
+                logToConsole("Conexiune eșuată: " + error.message, "error");
+                resetUI();
+            }
+        }
+
+        function onDisconnected() {
+            logToConsole("Dispozitivul BLE s-a deconectat.", "error");
+            resetUI();
+        }
+
+        function resetUI() {
+            statusBadge.className = "status-badge status-disconnected";
+            statusText.innerText = "Deconectat";
+            connectBtn.innerText = "Conectare BLE";
+            connectBtn.style.background = "linear-gradient(135deg, var(--color-z), var(--color-temp))";
+            connectBtn.style.color = "#0b0f19";
+
+            tempValueEl.innerText = "--.-";
+            xValueEl.innerText = "-.--";
+            yValueEl.innerText = "-.--";
+            zValueEl.innerText = "-.--";
+            motionStatusEl.innerText = "Stare: Deconectat";
+            motionIconEl.classList.remove('pulse');
+
+            tempData.length = 0;
+            motionXData.length = 0;
+            motionYData.length = 0;
+            motionZData.length = 0;
+            timestamps.length = 0;
+            connectionStartTime = null;
+
+            stepCount = 0;
+            stepTimestamps.length = 0;
+            document.getElementById('stepValue').innerText = "0";
+            document.getElementById('stepCadence').innerText = "Cadenţă: -- pași/min";
+
+            gattServer = null;
+            dataCharacteristic = null;
+            disconnectOverlays.forEach(el => el.classList.remove('hidden'));
+            drawCharts();
+        }
+
+        function handleNotifications(event) {
+            try {
+                const value = event.target.value;
+                const decoder = new TextDecoder('utf-8');
+                const str = decoder.decode(value);
+
+                // Calcul frecvență primire date
+                packetCount++;
+                const now = Date.now();
+                if (now - lastFpsTime >= 1000) {
+                    logToConsole(`Frecvenţă date: ${packetCount} Hz`, "info");
+                    packetCount = 0;
+                    lastFpsTime = now;
+                }
+
+                // Parsare format csv: "temp,x,y,z"
+                const parts = str.split(',');
+                if (parts.length >= 4) {
+                    const temp = parseFloat(parts[0]);
+                    const x = parseFloat(parts[1]);
+                    const y = parseFloat(parts[2]);
+                    const z = parseFloat(parts[3]);
+
+                    tempValueEl.innerText = temp.toFixed(1);
+                    xValueEl.innerText = x.toFixed(2);
+                    yValueEl.innerText = y.toFixed(2);
+                    zValueEl.innerText = z.toFixed(2);
+
+                    // Calcul magnitudine dinamică a mișcării (eliminăm gravitația de ~1.0g pe axa Z)
+                    const dynAccel = Math.sqrt(x * x + y * y + (z - 1.0) * (z - 1.0));
+
+                    if (dynAccel > 0.18) {
+                        motionStatusEl.innerText = `Mișcare Detectată (Magnitudine: ${dynAccel.toFixed(2)} g)`;
+                        motionIconEl.classList.add('pulse');
+                    } else {
+                        motionStatusEl.innerText = "Stare: Static / Fără Mișcare";
+                        motionIconEl.classList.remove('pulse');
+                    }
+
+                    // Pedometru: Calcul magnitudine totală brută
+                    const mag = Math.sqrt(x * x + y * y + z * z);
+                    smoothedMag = alpha * mag + (1 - alpha) * smoothedMag;
+
+                    const currentTime = Date.now();
+                    if (!isAboveThreshold && smoothedMag > thresholdHigh) {
+                        if (currentTime - lastStepTime > minStepIntervalMs) {
+                            stepCount++;
+                            lastStepTime = currentTime;
+                            isAboveThreshold = true;
+                            stepTimestamps.push(currentTime);
+
+                            // Actualizare UI
+                            document.getElementById('stepValue').innerText = stepCount;
+
+                            // Efect vizual puls
+                            const stepCard = document.getElementById('stepCard');
+                            if (stepCard) {
+                                stepCard.classList.add('step-detect-pulse');
+                                setTimeout(() => stepCard.classList.remove('step-detect-pulse'), 250);
+                            }
+                        }
+                    } else if (isAboveThreshold && smoothedMag < thresholdLow) {
+                        isAboveThreshold = false;
+                    }
+
+                    // Calcul Cadenţă (pași per minut) din pașii din ultimele 10 secunde
+                    while (stepTimestamps.length > 0 && currentTime - stepTimestamps[0] > 10000) {
+                        stepTimestamps.shift();
+                    }
+                    const cadence = stepTimestamps.length * 6; // 10s * 6 = 60s
+                    document.getElementById('stepCadence').innerText = `Cadenţă: ${cadence} pași/min`;
+
+                    // Adăugare date în liste
+                    const elapsed = connectionStartTime ? ((Date.now() - connectionStartTime) / 1000) : 0;
+                    timestamps.push(elapsed);
+                    tempData.push(temp);
+                    motionXData.push(x);
+                    motionYData.push(y);
+                    motionZData.push(z);
+
+                    if (timestamps.length > maxPoints) timestamps.shift();
+                    if (tempData.length > maxPoints) tempData.shift();
+                    if (motionXData.length > maxPoints) motionXData.shift();
+                    if (motionYData.length > maxPoints) motionYData.shift();
+                    if (motionZData.length > maxPoints) motionZData.shift();
+
+                    drawCharts();
+                }
+            } catch (err) {
+                console.error("Eroare decodare notificare:", err);
+            }
+        }
+
+        // Desenare ambele grafice
+        function drawCharts() {
+            drawTempChart();
+            drawMotionChart();
+        }
+
+        function drawTempChart() {
+            tempCtx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+
+            const padLeft = 45;
+            const padRight = 20;
+            const padTop = 20;
+            const padBottom = 35;
+
+            const w = tempCanvas.width - padLeft - padRight;
+            const h = tempCanvas.height - padTop - padBottom;
+
+            const tempMin = 15;
+            const tempMax = 40;
+
+            // Grilă fundal & Scara Y
+            tempCtx.strokeStyle = "rgba(255, 255, 255, 0.03)";
+            tempCtx.lineWidth = 1;
+            tempCtx.fillStyle = "rgba(255, 255, 255, 0.4)";
+            tempCtx.font = "10px Inter, sans-serif";
+            tempCtx.textAlign = "right";
+            tempCtx.textBaseline = "middle";
+
+            for (let i = 0; i <= 4; i++) {
+                const y = padTop + (h / 4) * i;
+                tempCtx.beginPath();
+                tempCtx.moveTo(padLeft, y);
+                tempCtx.lineTo(tempCanvas.width - padRight, y);
+                tempCtx.stroke();
+
+                const val = tempMax - ((tempMax - tempMin) / 4) * i;
+                tempCtx.fillText(val.toFixed(0) + "°C", padLeft - 8, y);
+            }
+
+            // Linii Verticale & Scara X (Secunde)
+            tempCtx.textAlign = "center";
+            tempCtx.textBaseline = "top";
+
+            for (let i = 0; i <= 4; i++) {
+                const x = padLeft + (w / 4) * i;
+                tempCtx.beginPath();
+                tempCtx.moveTo(x, padTop);
+                tempCtx.lineTo(x, tempCanvas.height - padBottom);
+                tempCtx.stroke();
+
+                if (timestamps.length > 0) {
+                    const idx = Math.round(((tempData.length - 1) / 4) * i);
+                    const t = timestamps[idx];
+                    if (t !== undefined) {
+                        tempCtx.fillText(t.toFixed(1) + "s", x, tempCanvas.height - padBottom + 8);
+                    }
+                }
+            }
+
+            if (tempData.length === 0) return;
+
+            const getX = (idx) => padLeft + (w / (maxPoints - 1)) * idx;
+            const getY = (val) => padTop + h * (1 - (val - tempMin) / (tempMax - tempMin));
+
+            // Desenare linie temperatură
+            tempCtx.beginPath();
+            tempCtx.lineWidth = 2.5;
+            tempCtx.strokeStyle = "#ff5e3a";
+            tempCtx.shadowBlur = 4;
+            tempCtx.shadowColor = "rgba(255, 94, 58, 0.4)";
+
+            tempData.forEach((val, idx) => {
+                const x = getX(idx);
+                const y = getY(val);
+                if (idx === 0) tempCtx.moveTo(x, y);
+                else tempCtx.lineTo(x, y);
+            });
+            tempCtx.stroke();
+            tempCtx.shadowBlur = 0;
+        }
+
+        function drawMotionChart() {
+            motionCtx.clearRect(0, 0, motionCanvas.width, motionCanvas.height);
+
+            const padLeft = 45;
+            const padRight = 20;
+            const padTop = 20;
+            const padBottom = 35;
+
+            const w = motionCanvas.width - padLeft - padRight;
+            const h = motionCanvas.height - padTop - padBottom;
+
+            const motionMin = -2.0;
+            const motionMax = 2.0;
+
+            // Grilă fundal & Scara Y
+            motionCtx.strokeStyle = "rgba(255, 255, 255, 0.03)";
+            motionCtx.lineWidth = 1;
+            motionCtx.fillStyle = "rgba(255, 255, 255, 0.4)";
+            motionCtx.font = "10px Inter, sans-serif";
+            motionCtx.textAlign = "right";
+            motionCtx.textBaseline = "middle";
+
+            for (let i = 0; i <= 4; i++) {
+                const y = padTop + (h / 4) * i;
+                motionCtx.beginPath();
+                motionCtx.moveTo(padLeft, y);
+                motionCtx.lineTo(motionCanvas.width - padRight, y);
+                motionCtx.stroke();
+
+                const val = motionMax - ((motionMax - motionMin) / 4) * i;
+                const sign = val > 0 ? "+" : "";
+                motionCtx.fillText(sign + val.toFixed(1) + "g", padLeft - 8, y);
+            }
+
+            // Linii Verticale & Scara X (Secunde)
+            motionCtx.textAlign = "center";
+            motionCtx.textBaseline = "top";
+
+            for (let i = 0; i <= 4; i++) {
+                const x = padLeft + (w / 4) * i;
+                motionCtx.beginPath();
+                motionCtx.moveTo(x, padTop);
+                motionCtx.lineTo(x, motionCanvas.height - padBottom);
+                motionCtx.stroke();
+
+                if (timestamps.length > 0) {
+                    const idx = Math.round(((motionXData.length - 1) / 4) * i);
+                    const t = timestamps[idx];
+                    if (t !== undefined) {
+                        motionCtx.fillText(t.toFixed(1) + "s", x, motionCanvas.height - padBottom + 8);
+                    }
+                }
+            }
+
+            if (motionXData.length === 0) return;
+
+            const getX = (idx) => padLeft + (w / (maxPoints - 1)) * idx;
+            const getY = (val) => padTop + h * (1 - (val - motionMin) / (motionMax - motionMin));
+
+            // Linie de referință 0.0g (centru)
+            motionCtx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+            motionCtx.setLineDash([5, 5]);
+            motionCtx.beginPath();
+            motionCtx.moveTo(padLeft, getY(0.0));
+            motionCtx.lineTo(motionCanvas.width - padRight, getY(0.0));
+            motionCtx.stroke();
+
+            // Linie de referință 1.0g (gravitate pe Z)
+            motionCtx.strokeStyle = "rgba(0, 242, 254, 0.08)";
+            motionCtx.beginPath();
+            motionCtx.moveTo(padLeft, getY(1.0));
+            motionCtx.lineTo(motionCanvas.width - padRight, getY(1.0));
+            motionCtx.stroke();
+            motionCtx.setLineDash([]); // Reset line dash
+
+            // Linie X (Roșu)
+            if (document.getElementById('toggleX').checked) {
+                drawLine(motionCtx, motionXData, "#ff5353", getX, getY);
+            }
+            // Linie Y (Verde)
+            if (document.getElementById('toggleY').checked) {
+                drawLine(motionCtx, motionYData, "#3bf876", getX, getY);
+            }
+            // Linie Z (Albastru/Cyan)
+            if (document.getElementById('toggleZ').checked) {
+                drawLine(motionCtx, motionZData, "#00f2fe", getX, getY);
+            }
+        }
+
+        function drawLine(ctx, data, color, getX, getY) {
+            ctx.beginPath();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = color;
+            ctx.shadowBlur = 2;
+            ctx.shadowColor = color + "66"; // opacity shadow
+
+            data.forEach((val, idx) => {
+                const x = getX(idx);
+                const y = getY(val);
+                if (idx === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+        }
+    </script>
+</body>
+
+</html>
